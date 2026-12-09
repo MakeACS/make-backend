@@ -10,6 +10,8 @@ import (
 	"make-backend/internal/gql"
 	"make-backend/internal/logging"
 	"make-backend/internal/plugins"
+	"path"
+	"path/filepath"
 	"time"
 
 	acsmqtt "make-backend/internal/api/acs/acs-mqtt"
@@ -196,8 +198,22 @@ func startHttp(db *sql.DB, store *database.Store, logger *logging.Logger, port i
 	mux.Handle("/playground", playground.Handler("GraphQL playground", "/query"))
 	mux.Handle("/query", protectedQueryHandler)
 
-	fileHandler := http.StripPrefix("/app/", http.FileServer(http.Dir("./client")))
-	mux.Handle("/app/", fileHandler)
+	clientDir := "./client"
+	fileHandler := http.StripPrefix("/app/", http.FileServer(http.Dir(clientDir)))
+	mux.HandleFunc("/app/", func(w http.ResponseWriter, r *http.Request) {
+		relPath := strings.TrimPrefix(r.URL.Path, "/app/")
+		// Clean the path to prevent directory traversal
+		cleanPath := strings.TrimPrefix(path.Clean("/"+relPath), "/")
+		fullPath := filepath.Join(clientDir, filepath.FromSlash(cleanPath))
+
+		info, err := os.Stat(fullPath)
+		if err != nil || (info.IsDir() && cleanPath != "") {
+			http.ServeFile(w, r, filepath.Join(clientDir, "index.html"))
+			return
+		}
+
+		fileHandler.ServeHTTP(w, r)
+	})
 	mux.HandleFunc("/login", auth.LoginHandler(&glblPlugins))
 
 	mux.Handle("/", http.RedirectHandler("/app/", http.StatusFound))
