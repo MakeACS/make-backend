@@ -64,10 +64,15 @@ func main() {
 		log.Fatal("No PORT env found")
 	}
 	host := os.Getenv("HOST_URL")
-	if port == "" {
+	if host == "" {
 		log.Fatal("No HOST_URL env found")
 	}
 	hostAndPort := fmt.Sprintf("%s:%s", host, port)
+
+	corsOrigin := os.Getenv("CORS_ORIGIN")
+	if corsOrigin == "" {
+		log.Fatal("No CORS_ORIGIN env found")
+	}
 
 	// Database
 	db, err := database.SetupDB()
@@ -85,7 +90,7 @@ func main() {
 	mqttServer, _ := acsmqtt.StartMqtt(logger, store, mqttPort)
 	plugins, err := plugins.StartPlugins(hostAndPort, store, sessionManager)
 	glblPlugins = plugins
-	reverseProxy := StartReverseProxy(port, httpPort, mqttPort, plugins.HttpForwards)
+	reverseProxy := StartReverseProxy(port, httpPort, mqttPort, corsOrigin, plugins.HttpForwards)
 	if err != nil {
 		slog.Error("failed to start plugins", "err", err)
 	}
@@ -104,7 +109,7 @@ func main() {
 
 }
 
-func StartReverseProxy(port string, httpPort, mqttPort int, pluginForwards []plugins.PluginHTTPForwarding) *http.Server {
+func StartReverseProxy(port string, httpPort int, mqttPort int, corsOrigin string, pluginForwards []plugins.PluginHTTPForwarding) *http.Server {
 	pluginRProxies := []*httputil.ReverseProxy{}
 	for _, forward := range pluginForwards {
 		target, _ := url.Parse(fmt.Sprintf("http://localhost:%d", forward.ToPort))
@@ -130,6 +135,10 @@ func StartReverseProxy(port string, httpPort, mqttPort int, pluginForwards []plu
 	proxyMqtt := httputil.NewSingleHostReverseProxy(targetMqtt)
 
 	handler := func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Access-Control-Allow-Origin", corsOrigin)
+		w.Header().Set("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
+		w.Header().Set("Access-Control-Allow-Headers", "Content-Type, Authorization")
+		w.Header().Set("Access-Control-Allow-Credentials", "true")
 		if strings.HasPrefix(r.URL.Path, "/mqtt") {
 			r.Host = targetMqtt.Host
 			proxyMqtt.ServeHTTP(w, r)
