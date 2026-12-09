@@ -26,6 +26,7 @@ type Makerspace {
 
 type Query {
     makerspace(id: ID!): Makerspace
+    makerspaces: [Makerspace!]!
 }
 
 type Mutation {

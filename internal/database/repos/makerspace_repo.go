@@ -8,6 +8,7 @@ import (
 
 type MakerspaceRepository interface {
 	GetMakerspaceById(ctx context.Context, id int) (*models.Makerspace, error)
+	GetMakerspaces(ctx context.Context) ([]*models.Makerspace, error)
 	CreateMakerspace(ctx context.Context, name string, hidden bool) (int, error)
 	DeleteMakerspace(ctx context.Context, id int) (bool, error)
 
@@ -53,6 +54,58 @@ func (r *MakerspaceRepo) GetMakerspaceById(ctx context.Context, id int) (*models
 	}
 
 	return &makerspace_result, nil
+}
+
+func (r *MakerspaceRepo) GetMakerspaces(ctx context.Context) ([]*models.Makerspace, error) {
+	query := `SELECT
+		id,
+		name,
+		subtitle,
+		description,
+		docs_url,
+		image_id,
+		hidden,
+		timezone,
+		management_agroup_id,
+		staff_agroup_id
+		FROM makerspaces
+	`
+
+	rows, err := r.DB.QueryContext(ctx, query)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	var makerspaces []*models.Makerspace
+	for rows.Next() {
+		var makerspace models.Makerspace
+
+		err := rows.Scan(
+			&makerspace.Id,
+			&makerspace.Name,
+			&makerspace.Subtitle,
+			&makerspace.Description,
+			&makerspace.DocsUrl,
+			&makerspace.ImageId,
+			&makerspace.Hidden,
+			&makerspace.Timezone,
+			&makerspace.ManagementAgroupId,
+			&makerspace.StaffAgroupId,
+		)
+
+		if err != nil {
+			return nil, err
+		}
+
+		makerspaces = append(makerspaces, &makerspace)
+	}
+
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+
+	return makerspaces, nil
 }
 
 func (r *MakerspaceRepo) CreateMakerspace(ctx context.Context, name string, hidden bool) (int, error) {
