@@ -1,7 +1,17 @@
 services:
   backend:
-    build: .
+    build:
+      context: .
+      target: dev
     ports:
-      - "8080:8080"
+      - "${PORT:-8080}:${PORT:-8080}"
     env_file:
       - .env
+    volumes:
+      - .:/app
+      - go-mod-cache:/go/pkg/mod
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+
+volumes:
+  go-mod-cache:
