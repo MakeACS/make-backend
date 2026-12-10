@@ -134,6 +134,16 @@ func (r *queryResolver) Makerspace(ctx context.Context, id int) (*models.Makersp
 	return makerspace, nil
 }
 
+// Makerspaces is the resolver for the makerspaces field.
+func (r *queryResolver) Makerspaces(ctx context.Context) ([]*models.Makerspace, error) {
+	makerspaces, err := r.Store.Makerspaces.GetMakerspaces(ctx)
+	if err != nil {
+		return nil, err
+	}
+
+	return makerspaces, nil
+}
+
 // Makerspace returns gql.MakerspaceResolver implementation.
 func (r *Resolver) Makerspace() gql.MakerspaceResolver { return &makerspaceResolver{r} }
 

@@ -262,6 +262,7 @@ type ComplexityRoot struct {
 		IsUserInGroup         func(childComplexity int, userID int, groupID int) int
 		IsUserInGroupDirectly func(childComplexity int, userID int, groupID int) int
 		Makerspace            func(childComplexity int, id int) int
+		Makerspaces           func(childComplexity int) int
 		User                  func(childComplexity int, id int) int
 		Zone                  func(childComplexity int, id int) int
 		ZonesByMakerspaceID   func(childComplexity int, makerspaceID int) int
@@ -386,6 +387,7 @@ type OptionBlockOptionResolver interface {
 }
 type QueryResolver interface {
 	Makerspace(ctx context.Context, id int) (*models.Makerspace, error)
+	Makerspaces(ctx context.Context) ([]*models.Makerspace, error)
 	AuthProviders(ctx context.Context) ([]*model.AuthProvider, error)
 	Device(ctx context.Context, id int) (*models.Device, error)
 	AccessDevice(ctx context.Context, id int) (*models.AccessDevice, error)
@@ -1318,6 +1320,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Query.Makerspace(childComplexity, args["id"].(int)), true
+	case "Query.makerspaces":
+		if e.ComplexityRoot.Query.Makerspaces == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Query.Makerspaces(childComplexity), true
 	case "Query.user":
 		if e.ComplexityRoot.Query.User == nil {
 			break
@@ -5962,6 +5970,38 @@ func (ec *executionContext) fieldContext_Query_makerspace(ctx context.Context, f
 	if fc.Args, err = ec.field_Query_makerspace_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
 		ec.Error(ctx, err)
 		return fc, err
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Query_makerspaces(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Query_makerspaces(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return ec.Resolvers.Query().Makerspaces(ctx)
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v []*models.Makerspace) graphql.Marshaler {
+			return ec.marshalNMakerspace2ᚕᚖmakeᚑbackendᚋinternalᚋdatabaseᚋmodelsᚐMakerspaceᚄ(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Query_makerspaces(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Query",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_Makerspace(ctx, field)
+		},
 	}
 	return fc, nil
 }
@@ -10948,6 +10988,28 @@ func (ec *executionContext) _Query(ctx context.Context, sel ast.SelectionSet) gr
 			}
 
 			out.Concurrently(i, func(ctx context.Context) graphql.Marshaler { return rrm(innerCtx) })
+		case "makerspaces":
+			field := field
+
+			innerFunc := func(ctx context.Context, fs *graphql.FieldSet) (res graphql.Marshaler) {
+				defer func() {
+					if r := recover(); r != nil {
+						ec.Error(ctx, ec.Recover(ctx, r))
+					}
+				}()
+				res = ec._Query_makerspaces(ctx, field)
+				if res == graphql.Null {
+					atomic.AddUint32(&fs.Invalids, 1)
+				}
+				return res
+			}
+
+			rrm := func(ctx context.Context) graphql.Marshaler {
+				return ec.OperationContext.RootResolverMiddleware(ctx,
+					func(ctx context.Context) graphql.Marshaler { return innerFunc(ctx, out) })
+			}
+
+			out.Concurrently(i, func(ctx context.Context) graphql.Marshaler { return rrm(innerCtx) })
 		case "authProviders":
 			field := field
 
@@ -12443,6 +12505,32 @@ func (ec *executionContext) marshalNInt2ᚕintᚄ(ctx context.Context, sel ast.S
 	}
 
 	return ret
+}
+
+func (ec *executionContext) marshalNMakerspace2ᚕᚖmakeᚑbackendᚋinternalᚋdatabaseᚋmodelsᚐMakerspaceᚄ(ctx context.Context, sel ast.SelectionSet, v []*models.Makerspace) graphql.Marshaler {
+	ret := graphql.MarshalSliceConcurrently(ctx, len(v), 0, false, func(ctx context.Context, i int) graphql.Marshaler {
+		fc := graphql.GetFieldContext(ctx)
+		fc.Result = &v[i]
+		return ec.marshalNMakerspace2ᚖmakeᚑbackendᚋinternalᚋdatabaseᚋmodelsᚐMakerspace(ctx, sel, v[i])
+	})
+
+	for _, e := range ret {
+		if e == graphql.Null {
+			return graphql.Null
+		}
+	}
+
+	return ret
+}
+
+func (ec *executionContext) marshalNMakerspace2ᚖmakeᚑbackendᚋinternalᚋdatabaseᚋmodelsᚐMakerspace(ctx context.Context, sel ast.SelectionSet, v *models.Makerspace) graphql.Marshaler {
+	if v == nil {
+		if !graphql.HasFieldError(ctx, graphql.GetFieldContext(ctx)) {
+			graphql.AddErrorf(ctx, "the requested element is null which the schema does not allow")
+		}
+		return graphql.Null
+	}
+	return ec._Makerspace(ctx, sel, v)
 }
 
 func (ec *executionContext) marshalNMakerspaceHours2makeᚑbackendᚋinternalᚋdatabaseᚋmodelsᚐMakerspaceHours(ctx context.Context, sel ast.SelectionSet, v models.MakerspaceHours) graphql.Marshaler {

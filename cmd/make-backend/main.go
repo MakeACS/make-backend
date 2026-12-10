@@ -10,6 +10,8 @@ import (
 	"make-backend/internal/gql"
 	"make-backend/internal/logging"
 	"make-backend/internal/plugins"
+	"path"
+	"path/filepath"
 	"time"
 
 	acsmqtt "make-backend/internal/api/acs/acs-mqtt"
@@ -64,10 +66,15 @@ func main() {
 		log.Fatal("No PORT env found")
 	}
 	host := os.Getenv("HOST_URL")
-	if port == "" {
+	if host == "" {
 		log.Fatal("No HOST_URL env found")
 	}
 	hostAndPort := fmt.Sprintf("%s:%s", host, port)
+
+	corsOrigin := os.Getenv("CORS_ORIGIN")
+	if corsOrigin == "" {
+		log.Fatal("No CORS_ORIGIN env found")
+	}
 
 	// Database
 	db, err := database.SetupDB()
@@ -85,7 +92,7 @@ func main() {
 	mqttServer, _ := acsmqtt.StartMqtt(logger, store, mqttPort)
 	plugins, err := plugins.StartPlugins(hostAndPort, store, sessionManager)
 	glblPlugins = plugins
-	reverseProxy := StartReverseProxy(port, httpPort, mqttPort, plugins.HttpForwards)
+	reverseProxy := StartReverseProxy(port, httpPort, mqttPort, corsOrigin, plugins.HttpForwards)
 	if err != nil {
 		slog.Error("failed to start plugins", "err", err)
 	}
@@ -104,7 +111,7 @@ func main() {
 
 }
 
-func StartReverseProxy(port string, httpPort, mqttPort int, pluginForwards []plugins.PluginHTTPForwarding) *http.Server {
+func StartReverseProxy(port string, httpPort int, mqttPort int, corsOrigin string, pluginForwards []plugins.PluginHTTPForwarding) *http.Server {
 	pluginRProxies := []*httputil.ReverseProxy{}
 	for _, forward := range pluginForwards {
 		target, _ := url.Parse(fmt.Sprintf("http://localhost:%d", forward.ToPort))
@@ -130,6 +137,10 @@ func StartReverseProxy(port string, httpPort, mqttPort int, pluginForwards []plu
 	proxyMqtt := httputil.NewSingleHostReverseProxy(targetMqtt)
 
 	handler := func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Access-Control-Allow-Origin", corsOrigin)
+		w.Header().Set("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
+		w.Header().Set("Access-Control-Allow-Headers", "Content-Type, Authorization")
+		w.Header().Set("Access-Control-Allow-Credentials", "true")
 		if strings.HasPrefix(r.URL.Path, "/mqtt") {
 			r.Host = targetMqtt.Host
 			proxyMqtt.ServeHTTP(w, r)
@@ -187,8 +198,22 @@ func startHttp(db *sql.DB, store *database.Store, logger *logging.Logger, port i
 	mux.Handle("/playground", playground.Handler("GraphQL playground", "/query"))
 	mux.Handle("/query", protectedQueryHandler)
 
-	fileHandler := http.StripPrefix("/app/", http.FileServer(http.Dir("./client")))
-	mux.Handle("/app/", fileHandler)
+	clientDir := "./client"
+	fileHandler := http.StripPrefix("/app/", http.FileServer(http.Dir(clientDir)))
+	mux.HandleFunc("/app/", func(w http.ResponseWriter, r *http.Request) {
+		relPath := strings.TrimPrefix(r.URL.Path, "/app/")
+		// Clean the path to prevent directory traversal
+		cleanPath := strings.TrimPrefix(path.Clean("/"+relPath), "/")
+		fullPath := filepath.Join(clientDir, filepath.FromSlash(cleanPath))
+
+		info, err := os.Stat(fullPath)
+		if err != nil || (info.IsDir() && cleanPath != "") {
+			http.ServeFile(w, r, filepath.Join(clientDir, "index.html"))
+			return
+		}
+
+		fileHandler.ServeHTTP(w, r)
+	})
 	mux.HandleFunc("/login", auth.LoginHandler(&glblPlugins))
 
 	mux.Handle("/", http.RedirectHandler("/app/", http.StatusFound))
