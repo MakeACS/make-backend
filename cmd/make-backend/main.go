@@ -71,10 +71,8 @@ func main() {
 	}
 	hostAndPort := fmt.Sprintf("%s:%s", host, port)
 
+	// Optional
 	corsOrigin := os.Getenv("CORS_ORIGIN")
-	if corsOrigin == "" {
-		log.Fatal("No CORS_ORIGIN env found")
-	}
 
 	// Database
 	db, err := database.SetupDB()
@@ -137,10 +135,13 @@ func StartReverseProxy(port string, httpPort int, mqttPort int, corsOrigin strin
 	proxyMqtt := httputil.NewSingleHostReverseProxy(targetMqtt)
 
 	handler := func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Access-Control-Allow-Origin", corsOrigin)
-		w.Header().Set("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
-		w.Header().Set("Access-Control-Allow-Headers", "Content-Type, Authorization")
-		w.Header().Set("Access-Control-Allow-Credentials", "true")
+		if corsOrigin != "" {
+			w.Header().Set("Access-Control-Allow-Origin", corsOrigin)
+			w.Header().Set("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
+			w.Header().Set("Access-Control-Allow-Headers", "Content-Type, Authorization")
+			w.Header().Set("Access-Control-Allow-Credentials", "true")
+		}
+
 		if strings.HasPrefix(r.URL.Path, "/mqtt") {
 			r.Host = targetMqtt.Host
 			proxyMqtt.ServeHTTP(w, r)
@@ -198,22 +199,33 @@ func startHttp(db *sql.DB, store *database.Store, logger *logging.Logger, port i
 	mux.Handle("/playground", playground.Handler("GraphQL playground", "/query"))
 	mux.Handle("/query", protectedQueryHandler)
 
-	clientDir := "./client"
-	fileHandler := http.StripPrefix("/app/", http.FileServer(http.Dir(clientDir)))
-	mux.HandleFunc("/app/", func(w http.ResponseWriter, r *http.Request) {
-		relPath := strings.TrimPrefix(r.URL.Path, "/app/")
-		// Clean the path to prevent directory traversal
-		cleanPath := strings.TrimPrefix(path.Clean("/"+relPath), "/")
-		fullPath := filepath.Join(clientDir, filepath.FromSlash(cleanPath))
+	frontendDevURL := os.Getenv("FRONTEND_DEV_URL")
 
-		info, err := os.Stat(fullPath)
-		if err != nil || (info.IsDir() && cleanPath != "") {
-			http.ServeFile(w, r, filepath.Join(clientDir, "index.html"))
-			return
+	if frontendDevURL != "" {
+		target, err := url.Parse(frontendDevURL)
+		if err != nil {
+			log.Fatalf("Invalid FRONTEND_DEV_URL: %v", err)
 		}
+		mux.Handle("/app/", httputil.NewSingleHostReverseProxy(target))
+	} else {
+		clientDir := "./client"
+		fileHandler := http.StripPrefix("/app/", http.FileServer(http.Dir(clientDir)))
+		mux.HandleFunc("/app/", func(w http.ResponseWriter, r *http.Request) {
+			relPath := strings.TrimPrefix(r.URL.Path, "/app/")
+			// Clean the path to prevent directory traversal
+			cleanPath := strings.TrimPrefix(path.Clean("/"+relPath), "/")
+			fullPath := filepath.Join(clientDir, filepath.FromSlash(cleanPath))
 
-		fileHandler.ServeHTTP(w, r)
-	})
+			info, err := os.Stat(fullPath)
+			if err != nil || (info.IsDir() && cleanPath != "") {
+				http.ServeFile(w, r, filepath.Join(clientDir, "index.html"))
+				return
+			}
+
+			fileHandler.ServeHTTP(w, r)
+		})
+	}
+
 	mux.HandleFunc("/login", auth.LoginHandler(&glblPlugins))
 
 	mux.Handle("/", http.RedirectHandler("/app/", http.StatusFound))
